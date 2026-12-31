@@ -1,0 +1,63 @@
+index.jsmsgimport makeWASocket, {
+  DisconnectReason,
+  useMultiFileAuthState
+} from '@whiskeysockets/baileys'
+
+import qrcode from 'qrcode-terminal'
+
+async function startBot() {
+  const { state, saveCreds } =
+    await useMultiFileAuthState('./session')
+
+  const sock = makeWASocket({
+    auth: state
+  })
+
+  sock.ev.on('connection.update', (update) => {
+    const { connection, lastDisconnect, qr } = update
+
+    if (qr) qrcode.generate(qr, { small: true })
+
+    if (connection === 'open') {
+      console.log('QUEEN AKUMA CONNECTÉ 👑')
+    }
+
+    if (connection === 'close') {
+      const code = lastDisconnect?.error?.output?.statusCode
+      if (code !== DisconnectReason.loggedOut) startBot()
+    }
+  })
+
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return
+
+    for (const msg of messages) {
+      if (!msg.message || msg.key.fromMe) continue
+
+      const jid = msg.key.remoteJid
+      const text =
+        msg.message.conversation ||
+        msg.message.extendedTextMessage?.text || ''
+
+      if (text.toLowerCase() === '.menu') {
+        await sock.sendMessage(jid, {
+          text: `👑 QUEEN AKUMA 👑
+
+1. .menu
+2. .ping
+3. .owner
+
+Bienvenue dans mon robot ❤️`
+        })
+      } else if (text.toLowerCase() === '.ping') {
+        await sock.sendMessage(jid, { text: 'QUEEN AKUMA est en ligne ! 🔥' })
+      } else if (text.toLowerCase() === '.owner') {
+        await sock.sendMessage(jid, { text: 'Propriétaire : QUEEN 👑' })
+      }
+    }
+  })
+
+  sock.ev.on('creds.update', saveCreds)
+}
+
+startBot()
